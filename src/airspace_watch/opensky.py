@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from enum import IntEnum
 from typing import Any
 
 STATES_URL = "https://opensky-network.org/api/states/all"
@@ -48,6 +49,21 @@ class BoundingBox:
     def area_sq_deg(self) -> float:
         """Area in square degrees, which is how OpenSky prices a request."""
         return (self.lamax - self.lamin) * (self.lomax - self.lomin)
+
+
+class StateIndex(IntEnum):
+    """Positions of the fields in one OpenSky state vector (a list, not an object)."""
+
+    ICAO24 = 0  # the aircraft's unique transponder address, as hex
+    CALLSIGN = 1  # padded to 8 characters; may be null
+    TIME_POSITION = 3  # Unix seconds of the last position update; may be null
+    LAST_CONTACT = 4  # Unix seconds of the last message of any kind
+    LONGITUDE = 5
+    LATITUDE = 6
+    BARO_ALTITUDE = 7  # meters, pressure altitude; may be null
+    ON_GROUND = 8
+    VELOCITY = 9  # meters per second over the ground
+    GEO_ALTITUDE = 13  # meters, GPS height above the WGS-84 ellipsoid; may be null
 
 
 # Long Island and New York City. About 2 square degrees, so each request costs 1 credit.
