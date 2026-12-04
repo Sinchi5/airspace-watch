@@ -8,6 +8,9 @@ authors = [{ name = "Anthony Sinchi" }]
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+airspace-watch = "airspace_watch.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
 
