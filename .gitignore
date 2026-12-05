@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Bulk data collected from OpenSky stays local; small test samples live in tests/data/.
+data/raw/
+output/
+
+# OpenSky's terms don't allow redistributing their data: recordings stay local.
+tests/data/
