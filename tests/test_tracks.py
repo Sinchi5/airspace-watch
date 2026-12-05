@@ -1,36 +1,12 @@
 import json
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 
 from airspace_watch.opensky import StateIndex
 from airspace_watch.tracks import build_tracks, read_states
+from tests.helpers import T0, state
 from tests.recording import SAMPLE, needs_recording
-
-T0 = 1_796_418_000  # Unix seconds, 2026-12-04
-FIELDS = 17
-
-
-def state(
-    icao24: str = "abc123",
-    seconds: int | None = T0,
-    lat: float | None = 40.73,
-    lon: float | None = -73.25,
-    alt_m: float | None = 300.0,
-    callsign: str | None = "TEST1   ",
-    on_ground: bool = False,
-) -> list[Any]:
-    """An OpenSky state vector with the fields this module reads filled in."""
-    row: list[Any] = [None] * FIELDS
-    row[StateIndex.ICAO24] = icao24
-    row[StateIndex.CALLSIGN] = callsign
-    row[StateIndex.TIME_POSITION] = seconds
-    row[StateIndex.LATITUDE] = lat
-    row[StateIndex.LONGITUDE] = lon
-    row[StateIndex.BARO_ALTITUDE] = alt_m
-    row[StateIndex.ON_GROUND] = on_ground
-    return row
 
 
 def test_no_states_means_no_tracks():

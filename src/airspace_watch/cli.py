@@ -3,15 +3,19 @@
 import argparse
 import logging
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from airspace_watch.collector import MIN_INTERVAL_S, collect
+from airspace_watch.htmlmap import render_map
 from airspace_watch.opensky import LONG_ISLAND_NYC
+from airspace_watch.report import DEFAULT_SETTINGS, Settings, analyze, format_report, read_snapshots
+from airspace_watch.zone import MANHATTAN_FLOOR_FT, manhattan
 
 DEFAULT_MINUTES = 60.0
 DEFAULT_INTERVAL_S = 15.0
 RAW_DATA_DIR = Path("data/raw")
+OUTPUT_DIR = Path("output")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -53,7 +57,70 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"output file (default {RAW_DATA_DIR}/states-<UTC time>.jsonl)",
     )
     collect_cmd.set_defaults(handler=_run_collect)
+
+    defaults = DEFAULT_SETTINGS
+    report_cmd = commands.add_parser(
+        "report", help="check a collected file and draw the findings on a map"
+    )
+    report_cmd.add_argument("file", type=Path, help="a file written by `collect`")
+    report_cmd.add_argument(
+        "--map",
+        type=Path,
+        default=None,
+        help=f"where to write the HTML map (default {OUTPUT_DIR}/<file name>.html)",
+    )
+    report_cmd.add_argument("--no-map", action="store_true", help="only print the report")
+    report_cmd.add_argument(
+        "--lost-after",
+        type=_positive,
+        default=defaults.lost_contact_after.total_seconds() / 60,
+        metavar="MINUTES",
+        help="silence that counts as lost contact (default %(default)g)",
+    )
+    report_cmd.add_argument(
+        "--box-margin",
+        type=_not_negative,
+        default=defaults.box_edge_margin_m,
+        metavar="METRES",
+        help="ignore silences this close to the collection area's edge (default %(default)g)",
+    )
+    report_cmd.add_argument(
+        "--min-speed",
+        type=_not_negative,
+        default=defaults.min_flying_speed_mps,
+        metavar="M/S",
+        help="slower than this across a silence means it stayed put (default %(default)g)",
+    )
+    report_cmd.add_argument(
+        "--floor",
+        type=_not_negative,
+        default=MANHATTAN_FLOOR_FT,
+        metavar="FEET",
+        help="altitude floor of the Manhattan watch zone (default %(default)g)",
+    )
+    report_cmd.add_argument(
+        "--zone-margin",
+        type=_not_negative,
+        default=defaults.zone_edge_margin_m,
+        metavar="METRES",
+        help="how far inside the zone a report must be to count (default %(default)g)",
+    )
+    report_cmd.set_defaults(handler=_run_report)
     return parser
+
+
+def _positive(text: str) -> float:
+    value = float(text)
+    if not value > 0:  # also refuses NaN
+        raise argparse.ArgumentTypeError(f"must be more than 0, got {text}")
+    return value
+
+
+def _not_negative(text: str) -> float:
+    value = float(text)
+    if not value >= 0:  # also refuses NaN
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {text}")
+    return value
 
 
 def _run_collect(args: argparse.Namespace) -> int:
@@ -66,3 +133,27 @@ def _run_collect(args: argparse.Namespace) -> int:
         f"stopped because {summary.stopped_because}."
     )
     return 0 if summary.snapshots else 1
+
+
+def _run_report(args: argparse.Namespace) -> int:
+    if not args.file.is_file():
+        print(f"No such file: {args.file}")
+        return 1
+    settings = Settings(
+        lost_contact_after=timedelta(minutes=args.lost_after),
+        box_edge_margin_m=args.box_margin,
+        min_flying_speed_mps=args.min_speed,
+        zone_edge_margin_m=args.zone_margin,
+    )
+    zone = manhattan(args.floor)
+
+    snapshot_times, states = read_snapshots(args.file)
+    findings = analyze(snapshot_times, states, LONG_ISLAND_NYC, zone, settings)
+    print(format_report(findings, zone, settings))
+
+    if not args.no_map:
+        out = args.map or OUTPUT_DIR / f"{args.file.stem}.html"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(render_map(findings, LONG_ISLAND_NYC, zone), encoding="utf-8")
+        print(f"\nMap: {out}")
+    return 0

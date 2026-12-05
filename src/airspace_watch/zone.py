@@ -129,6 +129,10 @@ class LowFlight:
         # Every point in a LowFlight has an altitude; find_low_flights guarantees it.
         return min(self.points, key=lambda p: p.alt_m if p.alt_m is not None else math.inf)
 
+    @property
+    def lowest_alt_m(self) -> float:
+        return min(p.alt_m for p in self.points if p.alt_m is not None)
+
 
 def find_low_flights(
     track: Track,
@@ -201,4 +205,13 @@ MANHATTAN_OUTLINE: tuple[LatLon, ...] = (
 )
 
 # 1,000 ft: the usual minimum over a city for airplanes (helicopters are allowed lower).
-MANHATTAN = Zone("Manhattan below 1,000 ft", MANHATTAN_OUTLINE, floor_m=1000 * FEET_TO_M)
+MANHATTAN_FLOOR_FT = 1000.0
+
+
+def manhattan(floor_ft: float = MANHATTAN_FLOOR_FT) -> Zone:
+    return Zone(
+        f"Manhattan below {floor_ft:,g} ft", MANHATTAN_OUTLINE, floor_m=floor_ft * FEET_TO_M
+    )
+
+
+MANHATTAN = manhattan()
