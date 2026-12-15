@@ -8,6 +8,7 @@ from pathlib import Path
 
 from airspace_watch.collector import MIN_INTERVAL_S, collect
 from airspace_watch.htmlmap import render_map
+from airspace_watch.jsonreport import render_json
 from airspace_watch.opensky import LONG_ISLAND_NYC
 from airspace_watch.report import DEFAULT_SETTINGS, Settings, analyze, format_report, read_snapshots
 from airspace_watch.zone import MANHATTAN_FLOOR_FT, manhattan
@@ -70,6 +71,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"where to write the HTML map (default {OUTPUT_DIR}/<file name>.html)",
     )
     report_cmd.add_argument("--no-map", action="store_true", help="only print the report")
+    report_cmd.add_argument(
+        "--json",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="also write the findings to this JSON file, for other programs to load",
+    )
     report_cmd.add_argument(
         "--lost-after",
         type=_positive,
@@ -139,6 +147,9 @@ def _run_report(args: argparse.Namespace) -> int:
     if not args.file.is_file():
         print(f"No such file: {args.file}")
         return 1
+    if args.json and args.json.exists() and args.json.samefile(args.file):
+        print(f"Refusing to write JSON to {args.json}: it would overwrite the recording")
+        return 1
     settings = Settings(
         lost_contact_after=timedelta(minutes=args.lost_after),
         box_edge_margin_m=args.box_margin,
@@ -156,4 +167,14 @@ def _run_report(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(render_map(findings, LONG_ISLAND_NYC, zone), encoding="utf-8")
         print(f"\nMap: {out}")
+
+    if args.json:
+        try:
+            text = render_json(findings, LONG_ISLAND_NYC, zone, args.file.name, settings)
+        except ValueError as error:  # an infinite threshold, which JSON has no way to write
+            print(f"Can't write JSON: {error}")
+            return 1
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(text, encoding="utf-8")
+        print(f"JSON: {args.json}")
     return 0

@@ -283,3 +283,44 @@ The README is the first thing a reviewer reads. It should show what the tool fou
 - **"How I built it" must match what you actually did.** It says the agent wrote most of the code and tests, measured the data, and proposed the thresholds. It says you set the goal, approved the project, set the workflow, and reviewed and approved each pull request. Edit anything that isn't exactly right before this goes public.
 - **The screenshots show OpenSky data and OpenStreetMap tiles.** OSM's credit is visible in the image. Read OpenSky's terms of use before the repo goes public, as already planned.
 - The "Not yet verified" note is deliberate: no independent flight replay yet, and only one hour of data.
+
+
+
+## PR 10: feat: report --json (findings for other programs)
+
+### What changed
+
+- `airspace-watch report FILE --json PATH` also writes the findings to a JSON file. Without `--json`, nothing changes.
+- `jsonreport.py`: `render_json()` turns the same `Findings` the text report uses into one JSON document.
+  - Each lost contact has the full report at both ends of the silence, the duration and the distance.
+  - Each low flight has the zone, first and last seen, the lowest report, and every report in the stretch.
+  - The file also records the schema version, tool version, source file name, time covered, outages, counts, every threshold, the area and the zone.
+- `cli.py` refuses to write the JSON over the recording it is reading, because a recording can't be collected again.
+
+### Why
+
+The text report is for people. A dashboard or an analyst's tool needs the same findings in a form it can load without parsing sentences, and that won't change without warning.
+
+- **Standards:** JSON follows RFC 8259, and times follow RFC 3339 in UTC with a `Z`.
+- **Units are in the names** (`distance_m`, `duration_s`), and altitude is `baro_altitude_m` because it is pressure altitude, not true height.
+- **The thresholds and coverage travel with the events,** so a reader can tell a quiet hour from a failed recording.
+- **There is no "generated at" time,** so the same recording and settings always give the same file.
+
+### How it was tested
+
+- 18 new tests (209 in total), written before the code and seen to fail. One spells out the whole document, so any renamed or missing field fails.
+- Break checks: I planted 6 kinds of mistake on purpose, and all were caught:
+  - dropping the altitude field;
+  - the wrong time zone, both by adding `Z` without converting and by using the laptop's local time;
+  - swapping latitude and longitude;
+  - allowing `Infinity`, which Python writes but JSON doesn't allow;
+  - not passing the settings on;
+  - removing the overwrite check.
+- Ran it on the real 2026-12-04 hour: 240 snapshots, 465 aircraft, 1 lost contact (PLANE-A) and 1 low flight (HELI-A). The text report's two event lines, rebuilt from the JSON, match exactly. The report and the map are the same as before this change.
+
+### Look closely at
+
+- **The format is now a promise.** Adding a field is safe. Renaming, removing or redefining one breaks readers, so it must raise `SCHEMA_VERSION`.
+- **The file contains real aircraft identifiers.** `output/` is ignored by git, but a JSON file saved elsewhere in the repository is not.
+- **An infinite threshold** such as `--min-speed inf` still works for the text report. With `--json` the command reports an error and writes no JSON.
+- **Snapshot times are cut to whole seconds.** Aircraft position times already are.

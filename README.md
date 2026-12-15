@@ -57,6 +57,7 @@ Record an hour of live traffic, then report on it:
 .venv/bin/airspace-watch collect --minutes 60
 .venv/bin/airspace-watch report data/raw/states-<time>.jsonl
 open output/states-<time>.html
+.venv/bin/airspace-watch report data/raw/states-<time>.jsonl --json output/findings.json  # for other programs
 ```
 
 Recording an hour costs 240 of the 400 requests OpenSky allows anonymous users each day (one
@@ -87,6 +88,7 @@ contact.py    find silences in mid-flight
 zone.py       ray-casting point-in-polygon, low flights over a zone
 report.py     run every check, skip silences caused by collector outages
 htmlmap.py    draw everything on a Leaflet map
+jsonreport.py write the findings as JSON for other programs
 cli.py        the collect and report commands
 ```
 
@@ -116,7 +118,7 @@ The real data held some surprises that shaped the code:
 
 ## How I verified it
 
-- **191 automated tests.** GitHub Actions runs 183 of them on Python 3.11 and 3.13 for every
+- **209 automated tests.** GitHub Actions runs 201 of them on Python 3.11 and 3.13 for every
   pull request, and `main` and `dev` only accept changes through pull requests whose checks
   pass. The other 8 check facts about the real recording. They run only where that recording
   exists, because OpenSky's data can't be redistributed (see `tests/recording.py`).
