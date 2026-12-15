@@ -106,3 +106,53 @@ def test_report_on_a_missing_file_fails(tmp_path, capsys):
 def test_report_refuses_bad_thresholds(recording, bad):
     with pytest.raises(SystemExit):
         cli.main(["report", str(recording), "--no-map", *bad])
+
+
+# --- report --json ----------------------------------------------------------------------
+
+
+def test_report_writes_the_findings_as_json(recording, tmp_path, capsys):
+    out = tmp_path / "results" / "findings.json"
+    assert cli.main(["report", str(recording), "--no-map", "--json", str(out)]) == 0
+    assert f"JSON: {out}" in capsys.readouterr().out
+    document = json.loads(out.read_text(encoding="utf-8"))
+    assert document["source_file"] == "recording.jsonl"  # the name only, not the folders
+    assert document["coverage"]["snapshots"] == 4
+    assert document["aircraft_in_flight"] == 1
+
+
+def test_report_passes_the_thresholds_to_the_json(recording, tmp_path):
+    out = tmp_path / "findings.json"
+    args = ["report", str(recording), "--no-map", "--json", str(out)]
+    assert cli.main([*args, "--lost-after", "5", "--floor", "1500"]) == 0
+    document = json.loads(out.read_text(encoding="utf-8"))
+    assert document["settings"]["lost_contact_after_s"] == 300
+    assert document["zone"]["name"] == "Manhattan below 1,500 ft"
+
+
+def test_json_does_not_change_the_report_or_the_map(recording, tmp_path, capsys):
+    page, out = tmp_path / "map.html", tmp_path / "findings.json"
+    args = ["report", str(recording), "--map", str(page)]
+    assert cli.main(args) == 0
+    printed, drawn = capsys.readouterr().out, page.read_bytes()
+    assert not out.exists()
+    assert cli.main([*args, "--json", str(out)]) == 0
+    assert capsys.readouterr().out == printed + f"JSON: {out}\n"
+    assert page.read_bytes() == drawn
+
+
+def test_report_refuses_to_write_json_over_the_recording(recording, capsys):
+    before = recording.read_bytes()
+    same_file = recording.parent / ".." / recording.parent.name / recording.name
+    assert cli.main(["report", str(recording), "--no-map", "--json", str(same_file)]) == 1
+    assert "would overwrite the recording" in capsys.readouterr().out
+    assert recording.read_bytes() == before
+
+
+def test_a_threshold_json_cannot_hold_fails_without_writing(recording, tmp_path, capsys):
+    out = tmp_path / "findings.json"
+    args = ["report", str(recording), "--no-map", "--min-speed", "inf"]
+    assert cli.main(args) == 0  # still fine without --json
+    assert cli.main([*args, "--json", str(out)]) == 1
+    assert "Can't write JSON" in capsys.readouterr().out
+    assert not out.exists()
